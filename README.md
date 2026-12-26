@@ -70,3 +70,6 @@ Windows의 전체 흐름은 아직 확인하지 않았다.
 - [ROADMAP.md](./ROADMAP.md)
 - [docs/product.md](./docs/product.md)
 - [docs/design.md](./docs/design.md)
+
+## 라이선스
+[MIT](./LICENSE)
