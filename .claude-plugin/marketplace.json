@@ -1,0 +1,12 @@
+{
+  "name": "agy-plugin-cc",
+  "owner": {
+    "name": "zipkero"
+  },
+  "plugins": [
+    {
+      "name": "agy",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "findings", "questions", "reason"],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "BLOCKED", "NEEDS_CLARIFICATION"],
+      "description": "판정"
+    },
+    "findings": {
+      "type": "array",
+      "description": "고쳐야 할 지적. FAIL이 아니면 빈 배열",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["location", "problem", "evidence", "consequence", "suggestion"],
+        "properties": {
+          "location": { "type": "string", "description": "위치" },
+          "problem": { "type": "string", "description": "문제" },
+          "evidence": { "type": "string", "description": "근거 인용" },
+          "consequence": { "type": "string", "description": "그대로 두면 생기는 결과" },
+          "suggestion": { "type": "string", "description": "수정 제안" }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "description": "질문. NEEDS_CLARIFICATION이 아니면 빈 배열",
+      "items": { "type": "string" }
+    },
+    "reason": {
+      "type": "string",
+      "description": "BLOCKED의 이유. BLOCKED가 아니면 빈 문자열"
+    }
+  }
+}

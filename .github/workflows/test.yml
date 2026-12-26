@@ -1,0 +1,28 @@
+name: test
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # go test는 패키지마다 10분이 지나면 멈춘 곳을 출력하고 끝나므로, 그보다 길게 둔다.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          # 의존 모듈이 없어 캐시의 키로 쓸 go.sum이 없다.
+          cache: false
+      - run: go vet ./...
+      - run: go test -count=1 -v ./...
