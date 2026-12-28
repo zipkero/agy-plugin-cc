@@ -1,0 +1,2 @@
+# 지침은 바이너리에 그대로 들어가므로, Windows에서 받아도 줄바꿈을 LF로 둔다.
+* text=auto eol=lf
