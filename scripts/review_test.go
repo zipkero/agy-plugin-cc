@@ -68,6 +68,10 @@ func TestReviewAgentDefinition(t *testing.T) {
 		}
 	}
 
+	if strings.Contains(review, "문서와 절이나 줄") {
+		t.Error("문서 검토의 위치 형식이 결정 번호를 적으라는 지시와 함께 들어 있다")
+	}
+
 	// 실행 권한과 판정의 뜻은 문서를 검토할 때와 같아야 한다.
 	frontmatter := func(def string) string { return strings.Join(strings.SplitAfterN(def, "---\n", 3)[:2], "") }
 	if frontmatter(review) != frontmatter(design) {
