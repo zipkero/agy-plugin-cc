@@ -64,7 +64,7 @@ Claude가 쓴 feature 문서를 다른 모델이 대화 내용 없이 검토해,
 - `agents/reviewer.md` 서브에이전트
 - agy의 턴 수 제한: agy 1.6.4까지 해당 플래그가 없어 시간 제한만 둔다.
 - 문서 양식과 `~/.claude` 작성 규칙을 지켰는지에 대한 검사
-- 문서 작성 후 자동 검토를 `doc-reviewer`에서 agy로 바꾸는 일(ROADMAP M2)
+- 문서 작성 후 자동 검토를 `doc-reviewer`에서 agy로 바꾸는 일
 - 구현 위임과 자동 차단 Stop Hook
 
 ## 5. 완료 조건
