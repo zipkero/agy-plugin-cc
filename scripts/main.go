@@ -1,4 +1,4 @@
-// Command scripts는 agy로 feature 문서를 한 번 검토하고 판정을 stdout에 출력한다.
+// Command scripts는 agy로 feature 문서나 대화에서 정한 내용을 한 번 검토하고 판정을 stdout에 출력한다.
 package main
 
 import (
@@ -13,7 +13,8 @@ import (
 )
 
 const usage = `사용법: go run -C <플러그인>/scripts . <spec|design|implement> <기준 폴더의 절대 경로> <feature-dir> [--input]
-  --input: 직전 지적이나 질문의 답처럼 검토에 더 넘길 글을 stdin에서 읽는다.
+        go run -C <플러그인>/scripts . review <프로젝트 루트의 절대 경로> --input
+  --input: 직전 지적이나 질문의 답처럼 검토에 더 넘길 글을 stdin에서 읽는다. review에서는 검토할 내용도 여기서 읽는다.
 `
 
 func main() {
@@ -45,8 +46,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // request는 래퍼가 받은 검토 요청이다.
 type request struct {
-	stage      stage
-	base       string
+	stage stage
+	base  string
+	// featureArg는 문서를 검토하는 단계에만 있다.
 	featureArg string
 	// input은 agent 정의 끝에 그대로 붙일 글이다. --input이 없으면 비어 있다.
 	input string
@@ -57,21 +59,34 @@ func parseRequest(args []string, stdin io.Reader) (request, error) {
 	if withInput {
 		args = args[:len(args)-1]
 	}
-	if len(args) != 3 {
-		return request{}, fmt.Errorf("--input을 뺀 인자는 3개여야 하는데 %d개를 받았다", len(args))
+	if len(args) == 0 {
+		return request{}, fmt.Errorf("인자가 없다")
 	}
 	st, ok := stages[args[0]]
 	if !ok {
 		return request{}, fmt.Errorf("모르는 단계다: %q", args[0])
 	}
+	want := 3
+	if st.reviewsInput() {
+		want = 2
+	}
+	if len(args) != want {
+		return request{}, fmt.Errorf("--input을 뺀 인자는 %d개여야 하는데 %d개를 받았다", want, len(args))
+	}
+	if st.reviewsInput() && !withInput {
+		return request{}, fmt.Errorf("검토할 내용을 읽을 --input이 없다")
+	}
 	// go run -C가 작업 폴더를 scripts/로 바꾸므로, 상대 경로를 받으면 사용자가 뜻한 폴더가 아닌 곳을 가리킨다.
 	if !filepath.IsAbs(args[1]) {
 		return request{}, fmt.Errorf("기준 폴더는 절대 경로여야 한다: %q", args[1])
 	}
-	if args[2] == "" {
-		return request{}, fmt.Errorf("feature-dir이 비었다")
+	req := request{stage: st, base: filepath.Clean(args[1])}
+	if !st.reviewsInput() {
+		if args[2] == "" {
+			return request{}, fmt.Errorf("feature-dir이 비었다")
+		}
+		req.featureArg = args[2]
 	}
-	req := request{stage: st, base: filepath.Clean(args[1]), featureArg: args[2]}
 	if !withInput {
 		return req, nil
 	}
@@ -88,6 +103,13 @@ func parseRequest(args []string, stdin io.Reader) (request, error) {
 
 func review(ctx context.Context, req request, stderr io.Writer) result {
 	st, base, featureArg := req.stage, req.base, req.featureArg
+	if st.reviewsInput() {
+		// 없는 폴더의 스냅샷은 오류 없이 비어 있어서, 확인하지 않으면 대조할 것 없이 검토한다.
+		if info, err := os.Stat(base); err != nil || !info.IsDir() {
+			return blocked(fmt.Sprintf("검토할 프로젝트 폴더가 없다: `%s`", base))
+		}
+		return reviewDocuments(ctx, st, documents{projectRoot: base}, req.input, stderr)
+	}
 	featureDir, ok := findFeatureDir(base, featureArg)
 	if !ok {
 		return result{
@@ -126,7 +148,7 @@ func review(ctx context.Context, req request, stderr io.Writer) result {
 	return res
 }
 
-// reviewDocuments는 정해진 문서로 agy를 한 번 실행하고 판정을 정한다.
+// reviewDocuments는 정해진 문서나 input으로 agy를 한 번 실행하고 판정을 정한다.
 func reviewDocuments(ctx context.Context, st stage, docs documents, input string, stderr io.Writer) result {
 	var proj project
 	before, err := withinSnapshotLimit(ctx, func(ctx context.Context) (snapshot, error) {
@@ -152,7 +174,11 @@ func reviewDocuments(ctx context.Context, st stage, docs documents, input string
 		return blocked(fmt.Sprintf("임시 실행 폴더에 파일을 쓰지 못했다: %v", err))
 	}
 
-	fmt.Fprintf(stderr, "agy로 %s 검토를 시작한다\n", docs.target)
+	subject := docs.target
+	if subject == "" {
+		subject = "넘겨받은 내용의"
+	}
+	fmt.Fprintf(stderr, "agy로 %s 검토를 시작한다\n", subject)
 	res := judge(runAgy(ctx, runDir, schemaPath, docs.projectRoot))
 	after, err := withinSnapshotLimit(ctx, proj.snapshot)
 	if err != nil {
@@ -161,6 +187,7 @@ func reviewDocuments(ctx context.Context, st stage, docs documents, input string
 		res = res.blockedBy("검토하는 동안 프로젝트 파일이 바뀌었다")
 		res.changes = changes
 	}
+	res.projectRoot = docs.projectRoot
 	res.target = docs.target
 	res.references = docs.references
 	return res

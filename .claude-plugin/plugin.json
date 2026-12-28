@@ -1,6 +1,6 @@
 {
   "name": "agy",
-  "description": "Read-only review of feature documents with Antigravity CLI (agy)",
+  "description": "Read-only review of feature documents and conversation decisions with Antigravity CLI (agy)",
   "author": {
     "name": "zipkero"
   }

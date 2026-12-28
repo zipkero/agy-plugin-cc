@@ -7,7 +7,9 @@ import (
 )
 
 type result struct {
-	verdict    string
+	verdict     string
+	projectRoot string
+	// target이 비어 있으면 문서 대신 --input으로 받은 글을 검토했다.
 	target     string
 	references []string
 	findings   []finding
@@ -45,6 +47,9 @@ func (r result) render() string {
 }
 
 func (r result) documentSections() []string {
+	if r.target == "" {
+		return []string{pathSection("대조한 프로젝트", []string{r.projectRoot})}
+	}
 	sections := []string{
 		pathSection("검토한 문서", []string{r.target}),
 		pathSection("대조한 문서", r.references),

@@ -7,20 +7,27 @@ import (
 )
 
 type stage struct {
+	// target이 비어 있으면 문서 대신 --input으로 받은 글을 검토한다.
 	target     string
 	references []string
 	// citesReferences는 대조할 문서를 검토할 문서에 적힌 참고 문서에서 찾는지다.
 	citesReferences bool
-	// prompt는 prompts/ 안의 단계별 지침 파일 이름이다.
-	prompt string
+	// prompts는 이 순서로 이어 붙일 prompts/ 안의 지침 파일 이름이다.
+	prompts []string
 }
 
 var stages = map[string]stage{
-	"spec":      {target: "spec.md", citesReferences: true, prompt: "spec.md"},
-	"design":    {target: "design.md", references: []string{"spec.md"}, prompt: "design.md"},
-	"implement": {target: "implement.md", references: []string{"spec.md", "design.md"}, prompt: "implement.md"},
+	"spec":      {target: "spec.md", citesReferences: true, prompts: []string{"documents.md", "common.md", "spec.md"}},
+	"design":    {target: "design.md", references: []string{"spec.md"}, prompts: []string{"documents.md", "common.md", "design.md"}},
+	"implement": {target: "implement.md", references: []string{"spec.md", "design.md"}, prompts: []string{"documents.md", "common.md", "implement.md"}},
+	"review":    {prompts: []string{"review.md", "common.md"}},
 }
 
+func (st stage) reviewsInput() bool {
+	return st.target == ""
+}
+
+// documents의 target이 비어 있으면 문서 대신 --input으로 받은 글을 검토한다.
 type documents struct {
 	projectRoot string
 	target      string

@@ -1,8 +1,8 @@
 # agy-plugin-cc
 
 ## 개요
-Claude Code 안에서 Antigravity CLI(`agy -p`)를 불러 SDD(Spec-Driven Development) 문서를 읽기 전용으로 검토하는 플러그인이다.
-Claude Code의 `doc-reviewer` agent가 하던 `spec.md`·`design.md`·`implement.md` 검토를 agy에 맡기려는 사용자를 위한 것이다.
+Claude Code 안에서 Antigravity CLI(`agy -p`)를 불러 SDD(Spec-Driven Development) 문서와 대화에서 정한 내용을 읽기 전용으로 검토하는 플러그인이다.
+Claude Code의 `doc-reviewer` agent가 하던 `spec.md`·`design.md`·`implement.md` 검토를 agy에 맡기거나, 문서로 옮기기 전의 결정을 agy로 검토받으려는 사용자를 위한 것이다.
 
 ## 필요한 것
 - macOS나 Windows
@@ -40,9 +40,11 @@ claude --plugin-dir <받은 저장소의 경로>
 ```
 
 ### 확인하기
-Claude Code에서 `/agy:`를 입력했을 때 아래 커맨드 세 개가 보이면 된다.
+Claude Code에서 `/agy:`를 입력했을 때 아래 커맨드 네 개가 보이면 된다.
 
 ## 사용법
+
+### feature 문서 검토
 | 커맨드 | 검토하는 문서 | 대조하는 문서 |
 |---|---|---|
 | `/agy:spec-review <feature-dir>` | `spec.md` | `spec.md`에 적힌 참고 문서 |
@@ -51,19 +53,33 @@ Claude Code에서 `/agy:`를 입력했을 때 아래 커맨드 세 개가 보이
 
 `<feature-dir>`에는 `features/` 바로 아래 폴더의 이름이나 경로를 적는다.
 
+### 대화에서 정한 내용 검토
+`/agy:review [요청]`은 Claude Code 대화에서 정한 내용을 프로젝트의 코드와 문서에 대조해 검토한다.
+feature 문서가 없는 프로젝트에서도 쓴다.
+```
+/agy:review 알림 재시도 정책
+/agy:review
+```
+- 요청에는 대화에서 검토받을 내용을 적고, 비우면 가장 최근에 정한 내용을 검토한다.
+- agy는 대화 기록 대신, Claude Code가 목적, 정한 것, 아직 정하지 않은 것을 추린 글을 받는다.
+  이 글에 Claude Code의 의견은 넣지 않으며, 검토를 시작할 때 그대로 보여 준다.
+- `FAIL`이면 지적마다 결정을 바꿀지 그대로 둘지 답한다.
+  결정을 바꾸면 재검토하며, 프로젝트 파일은 고치지 않는다.
+
+### 판정
 검토는 백그라운드로 돌고, 끝나면 Claude Code가 판정을 알린다.
 - `PASS`: 고쳐야 할 지적이 없다.
 - `FAIL`: 고쳐야 할 지적이 있다.
-  고치라고 답하면 Claude Code가 문서를 고치고 재검토한다.
+  문서 검토에서 고치라고 답하면 Claude Code가 문서를 고치고 재검토한다.
 - `NEEDS_CLARIFICATION`: 판단에 필요한 입력이 부족하다.
-  Claude Code가 프로젝트 문서에서 답을 찾고, 찾지 못한 것은 사용자에게 물은 뒤 다시 검토한다.
+  Claude Code가 프로젝트 문서에서(`/agy:review`는 대화에서도) 답을 찾고, 찾지 못한 것은 사용자에게 물은 뒤 다시 검토한다.
 - `BLOCKED`: 검토를 끝내지 못했거나 판정을 믿을 수 없다.
   검토하는 동안 프로젝트 파일이 바뀌거나, agy가 10분 안에 끝나지 않거나, 프로젝트 파일을 확인하는 일이 한 번에 2분을 넘긴 경우도 여기에 든다.
 
 재검토하거나 답을 넣어 다시 검토할 때는 권한 설정에 따라 실행 승인을 묻는 경우가 있다.
 
 ## 현재 상태
-세 커맨드로 검토하고, 문서를 고친 뒤 재검토하거나 질문에 답해 다시 검토하는 것까지 구현했다.
+네 커맨드로 검토하고, 문서나 결정을 고친 뒤 재검토하거나 질문에 답해 다시 검토하는 것까지 구현했다.
 Windows의 전체 흐름은 아직 확인하지 않았다.
 
 ## 문서

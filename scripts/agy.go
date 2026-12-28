@@ -66,29 +66,31 @@ func writeRunFiles(runDir string, st stage, docs documents, input string, files 
 }
 
 func agentDefinition(st stage, docs documents, input, fileList string) (string, error) {
-	common, err := prompts.ReadFile("prompts/common.md")
-	if err != nil {
-		return "", err
-	}
-	specific, err := prompts.ReadFile("prompts/" + st.prompt)
-	if err != nil {
-		return "", err
+	parts := []string{agentFrontmatter}
+	for _, name := range st.prompts {
+		text, err := prompts.ReadFile("prompts/" + name)
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, string(text))
 	}
 
 	var info strings.Builder
 	info.WriteString("## 이번 검토\n")
 	fmt.Fprintf(&info, "- 프로젝트 루트: %s\n", docs.projectRoot)
-	fmt.Fprintf(&info, "- 검토할 문서: %s\n", docs.target)
-	if len(docs.references) == 0 {
-		info.WriteString("- 대조할 문서: 없음\n")
-	} else {
-		info.WriteString("- 대조할 문서:\n")
-	}
-	for _, path := range docs.references {
-		fmt.Fprintf(&info, "  - %s\n", path)
+	if docs.target != "" {
+		fmt.Fprintf(&info, "- 검토할 문서: %s\n", docs.target)
+		if len(docs.references) == 0 {
+			info.WriteString("- 대조할 문서: 없음\n")
+		} else {
+			info.WriteString("- 대조할 문서:\n")
+		}
+		for _, path := range docs.references {
+			fmt.Fprintf(&info, "  - %s\n", path)
+		}
 	}
 	fmt.Fprintf(&info, "- 파일 목록: %s\n", fileList)
-	parts := []string{agentFrontmatter, string(common), string(specific), info.String()}
+	parts = append(parts, info.String())
 	if input != "" {
 		parts = append(parts, input)
 	}

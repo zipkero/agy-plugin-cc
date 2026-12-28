@@ -810,15 +810,19 @@ func TestBlocksUnfinishedReview(t *testing.T) {
 func TestUsageErrors(t *testing.T) {
 	e := newEnv(t, passResponse)
 	for name, args := range map[string][]string{
-		"인자 없음":            {},
-		"feature-dir 없음":   {"design", e.project},
-		"빈 feature-dir":    {"design", e.project, ""},
-		"남는 인자":            {"design", e.project, "f1", "more"},
-		"틀린 단계":            {"desgin", e.project, "f1"},
-		"모르는 옵션":           {"design", e.project, "f1", "--inputs"},
-		"--input뿐인 인자":     {"design", e.project, "--input"},
-		"끝에 있지 않은 --input": {"design", e.project, "--input", "f1"},
-		"상대 경로인 기준 폴더":     {"design", ".", "f1"},
+		"인자 없음":             {},
+		"feature-dir 없음":    {"design", e.project},
+		"빈 feature-dir":     {"design", e.project, ""},
+		"남는 인자":             {"design", e.project, "f1", "more"},
+		"틀린 단계":             {"desgin", e.project, "f1"},
+		"모르는 옵션":            {"design", e.project, "f1", "--inputs"},
+		"--input뿐인 인자":      {"design", e.project, "--input"},
+		"끝에 있지 않은 --input":  {"design", e.project, "--input", "f1"},
+		"상대 경로인 기준 폴더":      {"design", ".", "f1"},
+		"--input 없는 review": {"review", e.project},
+		"남는 인자가 있는 review":  {"review", e.project, "f1", "--input"},
+		"기준 폴더 없는 review":   {"review", "--input"},
+		"상대 경로를 준 review":   {"review", ".", "--input"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := e.run(args...)
