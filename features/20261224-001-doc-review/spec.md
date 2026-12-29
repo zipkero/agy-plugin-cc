@@ -2,7 +2,7 @@
 
 ## 1. 범위
 ROADMAP M1을 담당한다.
-사용자가 Claude Code에서 직접 부르는 문서 검토 커맨드 3개와, 그 커맨드가 실행하는 Go 래퍼를 다룬다.
+사용자가 Claude Code에서 부르거나 말로 요청하는 문서 검토 커맨드 3개와, 그 커맨드가 실행하는 Go 래퍼를 다룬다.
 
 - 용어
   - 검토 커맨드: `/agy:spec-review`, `/agy:design-review`, `/agy:implement-review`

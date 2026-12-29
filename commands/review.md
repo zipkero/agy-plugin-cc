@@ -1,7 +1,6 @@
 ---
-description: Review what was decided in this conversation against the project with agy (read-only)
+description: Review what was decided in this conversation against the project with agy (read-only). Use only when the user, or a command the user ran, asks for an agy review.
 argument-hint: "[request]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(go run -C "${CLAUDE_PLUGIN_ROOT}/scripts" *)
   - PowerShell(go run -C "${CLAUDE_PLUGIN_ROOT}/scripts" *)

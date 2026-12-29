@@ -205,9 +205,8 @@ scripts/prompts/                  검토 지침과 JSON Schema. 래퍼 바이너
 
   | 키 | 값 |
   |---|---|
-  | `description` | 검토할 문서와 대조할 문서를 적은 한 문장 |
+  | `description` | 검토할 문서와 대조할 문서를 적은 한 문장과, 사용자나 사용자가 실행한 커맨드가 agy 검토를 요청할 때만 쓰라는 한 문장. 말로 요청해도 실행되도록 `disable-model-invocation`은 쓰지 않는다. (출처: 사용자 확정 2026-12-29) |
   | `argument-hint` | `<feature-dir>` |
-  | `disable-model-invocation` | `true` |
   | `allowed-tools` | `Bash(go run -C "${CLAUDE_PLUGIN_ROOT}/scripts" *)`, `PowerShell(go run -C "${CLAUDE_PLUGIN_ROOT}/scripts" *)` |
 
 - 재검토와 답을 넣은 실행은 메인 세션이 대화에 남은 커맨드 본문대로 §3.2의 명령을 직접 실행한다.
