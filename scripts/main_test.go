@@ -272,7 +272,8 @@ func tree(t *testing.T, root string) map[string]string {
 			files[path] = "dir"
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
+		// Windows junction은 symbolic link가 아니라 ModeIrregular로 표시된다.
+		if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 			target, err := os.Readlink(path)
 			files[path] = "link:" + target
 			return err
