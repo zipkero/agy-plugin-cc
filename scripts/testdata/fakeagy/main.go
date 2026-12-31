@@ -3,6 +3,8 @@
 // 환경 변수 FAKE_AGY_DIR이 가리키는 폴더를 쓴다.
 //   - responses.json: 응답 배열. n번째 호출이 n번째 응답을 낸다.
 //   - call-<n>.json: n번째 호출의 기록. 새로 시작하려면 지운다.
+//   - commands.json: 모델을 부르지 않는 명령(/model, /permissions)마다 낼 응답. 없으면 진짜 agy처럼 답한다.
+//   - command-<n>.json: 그런 명령의 n번째 호출 기록. responses.json의 순서에는 들지 않는다.
 //   - agy.pid, child.pid: 응답을 낸 agy와 그 자식의 프로세스 번호
 //   - agy.terminated: 응답의 on_term이 exit일 때 SIGTERM을 받았다는 표시
 package main
@@ -45,7 +47,7 @@ const hangTime = time.Minute
 
 const childEnv = "FAKE_AGY_CHILD"
 
-// change는 --add-dir로 받은 폴더 기준 경로 하나를 바꾼다.
+// change는 --add-dir이나 agent 정의로 받은 프로젝트 기준 경로 하나를 바꾼다.
 type change struct {
 	Path string `json:"path"`
 	// Op는 write, remove, link 중 하나다. remove는 폴더도 통째로 지운다.
@@ -85,7 +87,17 @@ func respond(dir string) (int, error) {
 	if dir == "" {
 		return 0, errors.New("FAKE_AGY_DIR이 없다")
 	}
-	n, err := record(dir)
+	if command := argument("-p"); strings.HasPrefix(command, "/") {
+		if _, _, err := record(dir, "command"); err != nil {
+			return 0, err
+		}
+		resp, err := commandResponse(dir, command)
+		if err != nil {
+			return 0, err
+		}
+		return emit(dir, resp, "")
+	}
+	n, call, err := record(dir, "call")
 	if err != nil {
 		return 0, err
 	}
@@ -102,9 +114,61 @@ func respond(dir string) (int, error) {
 		return 0, fmt.Errorf("%d번째 호출에 낼 응답이 없다", n)
 	}
 
-	resp := responses[n-1]
+	project := argument("--add-dir")
+	for line := range strings.Lines(call.AgentDefinition) {
+		if root, ok := strings.CutPrefix(line, "프로젝트 루트: "); ok && project == "" {
+			project = strings.TrimSuffix(root, "\n")
+		}
+	}
+	return emit(dir, responses[n-1], project)
+}
+
+func commandResponse(dir, command string) (fakeResponse, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "commands.json"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fakeResponse{}, err
+	}
+	if err == nil {
+		var responses map[string]fakeResponse
+		if err := json.Unmarshal(data, &responses); err != nil {
+			return fakeResponse{}, err
+		}
+		if resp, ok := responses[command]; ok {
+			return resp, nil
+		}
+	}
+
+	var answer any
+	switch command {
+	case "/model":
+		model := argument("--model")
+		if model == "" {
+			model = "Default Model"
+		}
+		answer = map[string]string{"id": strings.ReplaceAll(strings.ToLower(model), " ", "-"), "label": model}
+	case "/permissions":
+		var settings struct {
+			Permissions json.RawMessage `json:"permissions"`
+		}
+		if err := json.Unmarshal([]byte(argument("--settings")), &settings); err != nil {
+			return fakeResponse{}, err
+		}
+		global := map[string]any{}
+		if err := json.Unmarshal(settings.Permissions, &global); err != nil {
+			return fakeResponse{}, err
+		}
+		global["scope"] = "global"
+		answer = map[string]any{"permissions": []any{map[string]any{"scope": "project"}, global}}
+	default:
+		return fakeResponse{}, fmt.Errorf("모르는 명령이다: %q", command)
+	}
+	stdout, err := json.Marshal(map[string]any{"status": "SUCCESS", "command": map[string]any{"data": answer}})
+	return fakeResponse{Stdout: string(stdout)}, err
+}
+
+func emit(dir string, resp fakeResponse, project string) (int, error) {
 	for _, c := range resp.Changes {
-		if err := c.apply(argument("--add-dir")); err != nil {
+		if err := c.apply(project); err != nil {
 			return 0, err
 		}
 	}
@@ -176,10 +240,10 @@ func writePID(dir, name string) error {
 	return os.Rename(temp, filepath.Join(dir, name+".pid"))
 }
 
-func record(dir string) (int, error) {
+func record(dir, name string) (int, callRecord, error) {
 	wd, err := os.Getwd()
 	if err != nil {
-		return 0, err
+		return 0, callRecord{}, err
 	}
 	call := callRecord{Args: os.Args[1:], Dir: wd}
 	for i := 0; i+1 < len(call.Args); i++ {
@@ -191,31 +255,31 @@ func record(dir string) (int, error) {
 			call.Schema, err = read(call.Args[i+1])
 		}
 		if err != nil {
-			return 0, err
+			return 0, callRecord{}, err
 		}
 	}
 	for line := range strings.Lines(call.AgentDefinition) {
 		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "- 파일 목록: "); ok {
 			if call.FileList, err = read(name); err != nil {
-				return 0, err
+				return 0, callRecord{}, err
 			}
 		}
 	}
 	data, err := json.MarshalIndent(call, "", "  ")
 	if err != nil {
-		return 0, err
+		return 0, callRecord{}, err
 	}
 
 	for n := 1; ; n++ {
-		f, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("call-%d.json", n)), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err := os.OpenFile(filepath.Join(dir, fmt.Sprintf("%s-%d.json", name, n)), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
 		if err != nil {
-			return 0, err
+			return 0, callRecord{}, err
 		}
 		_, err = f.Write(data)
-		return n, errors.Join(err, f.Close())
+		return n, call, errors.Join(err, f.Close())
 	}
 }
 

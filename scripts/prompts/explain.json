@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["explanation"],
+  "properties": {
+    "explanation": {
+      "type": "string",
+      "description": "설명 전체"
+    }
+  }
+}

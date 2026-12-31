@@ -28,6 +28,8 @@ type project struct {
 	// inGit은 git이 무시하지 않는 파일만 볼지다. 검토 중 .git이나 .gitignore가 바뀌어도
 	// 전후 스냅샷이 같은 규칙을 쓰도록 한 번만 정한다.
 	inGit bool
+	// repository는 root나 그 위에 .git이 있는지다.
+	repository bool
 }
 
 // snapshot은 프로젝트 루트 기준 `/` 경로마다 그 파일의 상태를 담는다.
@@ -49,7 +51,7 @@ func openProject(ctx context.Context, root string) project {
 	}
 	for dir := root; ; dir = filepath.Dir(dir) {
 		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return project{root: root, inGit: !gitListsNothing(ctx, root)}
+			return project{root: root, inGit: !gitListsNothing(ctx, root), repository: true}
 		}
 		if dir == filepath.Dir(dir) {
 			return project{root: root}
@@ -63,6 +65,22 @@ func gitListsNothing(ctx context.Context, root string) bool {
 	files, err := listGitFiles(ctx, root)
 	// 실패를 빈 목록으로 보지 않아야, 스냅샷을 만들 때 같은 실패가 이유와 함께 드러난다.
 	return err == nil && files == ""
+}
+
+// gitPaths는 작업 폴더의 최상위, git 폴더, 공용 git 폴더의 절대 경로를 돌려준다. git 저장소가 아니면 비어 있다.
+func (p project) gitPaths(ctx context.Context) ([]string, error) {
+	if !p.repository {
+		return nil, nil
+	}
+	out, err := runGit(ctx, p.root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir")
+	if err != nil {
+		return nil, err
+	}
+	paths := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(paths) != 3 {
+		return nil, fmt.Errorf("git rev-parse의 출력이 세 줄이 아니다: %q", out)
+	}
+	return paths, nil
 }
 
 func (p project) snapshot(ctx context.Context) (snapshot, error) {

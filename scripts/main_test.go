@@ -214,9 +214,20 @@ func (e *env) environ() []string {
 
 func (e *env) calls() []call {
 	e.t.Helper()
+	return e.records("call")
+}
+
+// commands는 agy의 모델을 부르지 않는 명령의 호출 기록이다.
+func (e *env) commands() []call {
+	e.t.Helper()
+	return e.records("command")
+}
+
+func (e *env) records(name string) []call {
+	e.t.Helper()
 	var calls []call
 	for n := 1; ; n++ {
-		data, err := os.ReadFile(filepath.Join(e.fake, fmt.Sprintf("call-%d.json", n)))
+		data, err := os.ReadFile(filepath.Join(e.fake, fmt.Sprintf("%s-%d.json", name, n)))
 		if errors.Is(err, fs.ErrNotExist) {
 			return calls
 		}

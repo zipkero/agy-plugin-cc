@@ -130,7 +130,11 @@ func questionSection(questions []string) string {
 // indented는 agy가 낸 글을 유효한 UTF-8과 LF로 맞추고 둘째 줄부터 들여 쓴다.
 // 글 안의 줄이 VERDICT:로 시작해도 판정 줄로 읽히지 않게 한다.
 func indented(text, indent string) string {
+	return strings.ReplaceAll(strings.TrimSpace(normalized(text)), "\n", "\n"+indent)
+}
+
+// normalized는 text를 유효한 UTF-8과 LF로 맞춘다.
+func normalized(text string) string {
 	text = strings.ToValidUTF8(text, "\uFFFD")
-	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
-	return strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n"+indent)
+	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 }

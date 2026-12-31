@@ -49,15 +49,20 @@ func writeRunFiles(runDir string, st stage, docs documents, input string, files 
 	if err != nil {
 		return "", err
 	}
+	return writeAgent(runDir, agentName, definition, "schema.json")
+}
+
+// writeAgent는 agent 정의와 prompts/의 JSON Schema를 실행 폴더에 쓰고 schema의 경로를 돌려준다.
+func writeAgent(runDir, name, definition, schemaName string) (schemaPath string, err error) {
 	agentDir := filepath.Join(runDir, ".agents", "agents")
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(agentDir, agentName+".md"), []byte(definition), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(agentDir, name+".md"), []byte(definition), 0o600); err != nil {
 		return "", err
 	}
 
-	schema, err := prompts.ReadFile("prompts/schema.json")
+	schema, err := prompts.ReadFile("prompts/" + schemaName)
 	if err != nil {
 		return "", err
 	}
@@ -105,7 +110,9 @@ type agyRun struct {
 }
 
 func runAgy(ctx context.Context, runDir, schemaPath, projectRoot string) agyRun {
-	cmd := exec.Command("agy",
+	ctx, cancel := context.WithTimeout(ctx, agyLimit)
+	defer cancel()
+	return execAgy(ctx, runDir,
 		"--agent", agentName,
 		"--add-dir", projectRoot,
 		"--output-format", "json",
@@ -113,10 +120,13 @@ func runAgy(ctx context.Context, runDir, schemaPath, projectRoot string) agyRun 
 		"--print-timeout", "11m",
 		"-p", agyPrompt,
 	)
-	cmd.Dir = runDir
+}
 
-	ctx, cancel := context.WithTimeout(ctx, agyLimit)
-	defer cancel()
+// execAgy를 부르는 쪽은 ctx의 제한 시간을 agyLimit으로 둔다. 시간 초과를 그 값으로 알린다.
+func execAgy(ctx context.Context, dir string, args ...string) agyRun {
+	cmd := exec.Command("agy", args...)
+	cmd.Dir = dir
+
 	stdout, stderr, err := runCommand(ctx, cmd)
 	out := agyRun{stdout: stdout, stderr: stderr}
 	var exitErr *exec.ExitError

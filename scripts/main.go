@@ -1,4 +1,4 @@
-// Command scripts는 agy로 feature 문서나 대화에서 정한 내용을 한 번 검토하고 판정을 stdout에 출력한다.
+// Command scripts는 agy로 feature 문서나 대화에서 정한 내용을 검토하거나 코드와 커밋을 설명받아 결과를 stdout에 출력한다.
 package main
 
 import (
@@ -14,15 +14,20 @@ import (
 
 const usage = `사용법: go run -C <플러그인>/scripts . <spec|design|implement> <기준 폴더의 절대 경로> <feature-dir> [--input]
         go run -C <플러그인>/scripts . review <프로젝트 루트의 절대 경로> --input
+        go run -C <플러그인>/scripts . explain <프로젝트 루트의 절대 경로> --input
   --input: 직전 지적이나 질문의 답처럼 검토에 더 넘길 글을 stdin에서 읽는다. review에서는 검토할 내용도 여기서 읽는다.
+           explain에서는 첫 줄에 "MODEL: <모델 이름이나 빈칸>", 둘째 줄부터 설명할 대상을 읽는다.
 `
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run은 VERDICT 줄을 출력했으면 판정과 관계없이 0을, 그 밖에는 1을 돌려준다.
+// run은 VERDICT 줄을 출력했으면 판정과 관계없이 0을, EXPLAIN 줄을 출력했으면 설명을 받았는지와 관계없이 0을, 그 밖에는 1을 돌려준다.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "explain" {
+		return runExplain(args[1:], stdin, stdout, stderr)
+	}
 	// 끝나지 않는 stdin을 읽는 동안에도 종료 신호로 바로 끝나도록, 신호를 받기 전에 읽는다.
 	req, err := parseRequest(args, stdin)
 	if err != nil {
@@ -36,6 +41,31 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// 중단된 검토에서 나온 판정은 믿을 수 없으므로 VERDICT 줄을 내지 않는다.
 		fmt.Fprintln(stderr, "중단돼 검토를 끝내지 못했다")
 		return 1
+	}
+	if _, err := io.WriteString(stdout, res.render()); err != nil {
+		fmt.Fprintf(stderr, "결과를 출력하지 못했다: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	var res explanation
+	if explainUnsupported != "" {
+		res.failure = explainUnsupported
+	} else {
+		req, err := parseExplainRequest(args, stdin)
+		if err != nil {
+			fmt.Fprintf(stderr, "%v\n%s", err, usage)
+			return 1
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		res = explain(ctx, req, stderr)
+		if ctx.Err() != nil {
+			fmt.Fprintln(stderr, "중단돼 설명을 끝내지 못했다")
+			return 1
+		}
 	}
 	if _, err := io.WriteString(stdout, res.render()); err != nil {
 		fmt.Fprintf(stderr, "결과를 출력하지 못했다: %v\n", err)
