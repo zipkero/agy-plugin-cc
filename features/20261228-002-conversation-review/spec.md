@@ -1,7 +1,7 @@
 # conversation-review 명세
 
 시작: 4b48759; 기존 변경: `CONTEXT.md`, `ROADMAP.md`, `CLAUDE.md`, `features/20261224-001-doc-review/spec.md`
-마무리 검증: approved — 실행 전후의 파일 비교를 없앤 뒤 다시 판정함, 전체 테스트와 Windows `go vet` 통과, 비교로 생기던 `BLOCKED`만 없어지고 나머지 판정은 그대로임; 미확인: `아직 정하지 않음`의 고친 문구를 메인 세션이 따르는지, 지적을 모두 그대로 두면 끝나는지, 이번 변경의 GitHub Actions 통과(푸시 뒤), Windows에서의 PowerShell 실행(task-008)
+마무리 검증: approved — 실행 전후의 파일 비교를 없앤 뒤 다시 판정함, 전체 테스트와 GitHub Actions의 macOS·Windows 통과(실행 52936603899), 비교로 생기던 `BLOCKED`만 없어지고 나머지 판정은 그대로임; 미확인: `아직 정하지 않음`의 고친 문구를 메인 세션이 따르는지, 지적을 모두 그대로 두면 끝나는지, Windows에서의 PowerShell 실행(task-008)
 이탈: `PASS`와 `FAIL`은 `검토한 문서`·`대조한 문서` 대신 `대조한 프로젝트`를 냄 — 검토한 문서가 없음, 버린 대안: `없음`으로 표시(뜻이 맞지 않음)
 이탈: 문서 전용 지침을 `scripts/prompts/documents.md`로 나눔 — 판정의 뜻을 한 곳에만 둠, 버린 대안: `review.md`에 복사(한쪽만 고치면 갈라짐)
 이탈: 재검토는 직전 지적과 바꾼 결정이 만든 문제만 봄 — 기존 커맨드와 같음

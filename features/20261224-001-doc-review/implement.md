@@ -214,7 +214,7 @@
 - 앞 Section의 Task는 이 Section을 기다리지 않고 판정한다.
 - 이 Section은 앞에서 확인한 동작을 Windows에서 다시 보는 것이라, 참조에는 대표하는 완료 조건 하나씩만 적는다.
 
-- [ ] task-007: GitHub Actions의 macOS와 Windows에서 래퍼 테스트 통과
+- [x] task-007: GitHub Actions의 macOS와 Windows에서 래퍼 테스트 통과
   - 목적: 저장소에 push하면 macOS와 Windows에서 가짜 agy를 쓰는 래퍼 테스트가 돌고 모두 통과한다.
   - 접근: `.github/workflows/test.yml`을 만든다.
     사용자가 git 저장소와 GitHub 저장소를 만들고 push를 승인한 뒤에 판정한다.
@@ -235,6 +235,7 @@
   - 참조: SPEC §5.5 / SPEC §3 / DESIGN §1, §2.3, §2.4, §3.3, §3.5
   - 검증 조건 변경: 2026-12-25 금방 끝나는 프로세스와 드라이브 문자가 든 경로 — Windows에서만 볼 수 있는 경우
   - 검증 조건 변경: 2026-12-31 junction 안의 변경 조건 삭제 — 전후 비교를 없앰
+  - 검증: approved — GitHub Actions 실행 52936603899에서 macOS와 Windows 작업이 모두 통과하고 다섯 항목의 테스트가 Windows에서 건너뛰지 않음(`.evidence/20261231-180753-task-007`); 미확인: Windows의 git 저장소 안에 있는 junction이 목록에 어떻게 나오는지
 
 - [ ] task-008: Windows에서 실제 agy와 Claude Code로 전체 흐름 확인
   - 목적: Windows 사용자가 플러그인을 불러와 세 커맨드로 검토를 받고, 고친 뒤 재검토까지 마친다.
