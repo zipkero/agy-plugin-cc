@@ -134,7 +134,6 @@ func parseRequest(args []string, stdin io.Reader) (request, error) {
 func review(ctx context.Context, req request, stderr io.Writer) result {
 	st, base, featureArg := req.stage, req.base, req.featureArg
 	if st.reviewsInput() {
-		// 없는 폴더의 스냅샷은 오류 없이 비어 있어서, 확인하지 않으면 대조할 것 없이 검토한다.
 		if info, err := os.Stat(base); err != nil || !info.IsDir() {
 			return blocked(fmt.Sprintf("검토할 프로젝트 폴더가 없다: `%s`", base))
 		}
@@ -180,13 +179,9 @@ func review(ctx context.Context, req request, stderr io.Writer) result {
 
 // reviewDocuments는 정해진 문서나 input으로 agy를 한 번 실행하고 판정을 정한다.
 func reviewDocuments(ctx context.Context, st stage, docs documents, input string, stderr io.Writer) result {
-	var proj project
-	before, err := withinSnapshotLimit(ctx, func(ctx context.Context) (snapshot, error) {
-		proj = openProject(ctx, docs.projectRoot)
-		return proj.snapshot(ctx)
-	})
+	files, err := projectFiles(ctx, docs.projectRoot)
 	if err != nil {
-		return blocked(fmt.Sprintf("검토 전 프로젝트 파일의 상태를 확인하지 못했다: %v", err))
+		return blocked(fmt.Sprintf("프로젝트의 파일 목록을 만들지 못했다: %v", err))
 	}
 
 	runDir, err := os.MkdirTemp("", "agy-plugin-cc-")
@@ -199,7 +194,7 @@ func reviewDocuments(ctx context.Context, st stage, docs documents, input string
 		}
 	}()
 
-	schemaPath, err := writeRunFiles(runDir, st, docs, input, before.paths())
+	schemaPath, err := writeRunFiles(runDir, st, docs, input, files)
 	if err != nil {
 		return blocked(fmt.Sprintf("임시 실행 폴더에 파일을 쓰지 못했다: %v", err))
 	}
@@ -210,13 +205,6 @@ func reviewDocuments(ctx context.Context, st stage, docs documents, input string
 	}
 	fmt.Fprintf(stderr, "agy로 %s 검토를 시작한다\n", subject)
 	res := judge(runAgy(ctx, runDir, schemaPath, docs.projectRoot))
-	after, err := withinSnapshotLimit(ctx, proj.snapshot)
-	if err != nil {
-		res = res.blockedBy(fmt.Sprintf("검토 뒤 프로젝트 파일의 상태를 확인하지 못해 바뀐 파일이 있는지 알 수 없다: %v", err))
-	} else if changes := changesBetween(before, after); len(changes) > 0 {
-		res = res.blockedBy("검토하는 동안 프로젝트 파일이 바뀌었다")
-		res.changes = changes
-	}
 	res.projectRoot = docs.projectRoot
 	res.target = docs.target
 	res.references = docs.references

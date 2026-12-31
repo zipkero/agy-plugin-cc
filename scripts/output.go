@@ -16,7 +16,6 @@ type result struct {
 	questions  []string
 	reasons    []string
 	missing    []string
-	changes    []change
 	// unchecked는 spec.md의 참고 줄에 적혔지만 참고 문서로 보지 않아 대조하지 않은 값이다.
 	unchecked []string
 	// noReferenceFound는 spec.md에 참고 줄이 있는데 참고 문서를 하나도 찾지 못했는지다.
@@ -35,9 +34,6 @@ func (r result) render() string {
 		sections = append(sections, listSection("이유", r.reasons))
 		if len(r.missing) > 0 {
 			sections = append(sections, pathSection("없는 문서", r.missing))
-		}
-		if len(r.changes) > 0 {
-			sections = append(sections, changeSection(r.changes))
 		}
 		sections = append(sections, r.noticeSections()...)
 	case verdictClarify:
@@ -93,14 +89,6 @@ func listSection(title string, items []string) string {
 		b.WriteString("- " + indented(item, "  ") + "\n")
 	}
 	return b.String()
-}
-
-func changeSection(changes []change) string {
-	var items []string
-	for _, c := range changes {
-		items = append(items, c.kind+": "+quotedPath(c.path))
-	}
-	return listSection("바뀐 파일", items)
 }
 
 func findingSection(findings []finding) string {

@@ -12,8 +12,9 @@ import (
 
 // 테스트만 이 값을 바꾼다.
 var (
-	agyLimit      = 10 * time.Minute
-	snapshotLimit = 2 * time.Minute
+	agyLimit = 10 * time.Minute
+	// lookupLimit은 agy를 실행하기 전에 프로젝트의 파일 목록이나 git 폴더를 찾는 시간이다.
+	lookupLimit = 2 * time.Minute
 	// terminationGrace는 끝내라고 한 프로세스가 끝나기를 기다리는 시간이다.
 	terminationGrace = 5 * time.Second
 )

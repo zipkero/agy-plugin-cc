@@ -1,15 +1,13 @@
-// Command fakegit는 정해 준 목록을 내고, 정해 준 호출에서 느려지거나 멈추는 가짜 git이다.
+// Command fakegit는 정해 준 목록을 내거나 멈추는 가짜 git이다.
 //
 // 환경 변수를 쓴다.
-//   - FAKE_GIT_DIR: 호출마다 git-<n>.pid를 남기는 폴더
-//   - FAKE_GIT_DELAY: 호출마다 끝나기 전에 기다리는 시간
-//   - FAKE_GIT_HANG_AT: SIGTERM을 무시하고 멈출 호출의 번호
+//   - FAKE_GIT_DIR: git.pid를 남기는 폴더
+//   - FAKE_GIT_HANG: 있으면 SIGTERM을 무시하고 멈춘다
 package main
 
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,17 +28,7 @@ func respond() error {
 	if dir == "" {
 		return errors.New("FAKE_GIT_DIR이 없다")
 	}
-	n := 1
-	for ; ; n++ {
-		_, err := os.Stat(pidFile(dir, n))
-		if errors.Is(err, fs.ErrNotExist) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-	}
-	hang := os.Getenv("FAKE_GIT_HANG_AT") == strconv.Itoa(n)
+	hang := os.Getenv("FAKE_GIT_HANG") != ""
 	if hang {
 		signal.Ignore(syscall.SIGTERM)
 	}
@@ -49,23 +37,12 @@ func respond() error {
 	if err := os.WriteFile(temp, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(temp, pidFile(dir, n)); err != nil {
+	if err := os.Rename(temp, filepath.Join(dir, "git.pid")); err != nil {
 		return err
 	}
 	if hang {
 		time.Sleep(time.Minute)
 	}
-	if delay := os.Getenv("FAKE_GIT_DELAY"); delay != "" {
-		d, err := time.ParseDuration(delay)
-		if err != nil {
-			return err
-		}
-		time.Sleep(d)
-	}
 	fmt.Print("features/f1/design.md\x00features/f1/spec.md\x00")
 	return nil
-}
-
-func pidFile(dir string, n int) string {
-	return filepath.Join(dir, fmt.Sprintf("git-%d.pid", n))
 }

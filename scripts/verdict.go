@@ -50,15 +50,6 @@ func blocked(reasons ...string) result {
 	return result{verdict: verdictBlocked, reasons: reasons}
 }
 
-// blockedBy는 agy의 판정 대신 reason으로 막힌 결과를 돌려준다. 이미 BLOCKED였으면 그 이유도 남긴다.
-func (r result) blockedBy(reason string) result {
-	reasons := []string{reason}
-	if r.verdict == verdictBlocked {
-		reasons = append(reasons, r.reasons...)
-	}
-	return blocked(reasons...)
-}
-
 // judge는 agy 실행 결과를 판정으로 바꾼다. 검토가 끝났다고 볼 수 없으면 언제나 BLOCKED다.
 func judge(run agyRun) result {
 	if run.failure != "" {

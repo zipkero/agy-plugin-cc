@@ -62,8 +62,6 @@ type explanation struct {
 	// failure가 비어 있지 않으면 text 대신 설명을 받지 못한 이유다.
 	failure string
 	model   string
-	changes []change
-	notice  string
 	text    string
 }
 
@@ -77,12 +75,6 @@ func (e explanation) render() string {
 	if e.model != "" {
 		b.WriteString("모델: " + indented(e.model, "  ") + "\n")
 	}
-	if len(e.changes) > 0 {
-		b.WriteString(changeSection(e.changes))
-	}
-	if e.notice != "" {
-		b.WriteString(listSection("알림", []string{e.notice}))
-	}
 	if e.failure == "" {
 		b.WriteString("설명:\n" + normalized(e.text))
 	}
@@ -90,22 +82,13 @@ func (e explanation) render() string {
 }
 
 func explain(ctx context.Context, req explainRequest, stderr io.Writer) explanation {
-	// 없는 폴더의 스냅샷은 오류 없이 비어 있다.
 	if info, err := os.Stat(req.projectRoot); err != nil || !info.IsDir() {
 		return explanation{failure: fmt.Sprintf("설명할 프로젝트 폴더가 없다: `%s`", req.projectRoot)}
 	}
-	var proj project
-	var gitPaths []string
-	before, err := withinSnapshotLimit(ctx, func(ctx context.Context) (snapshot, error) {
-		proj = openProject(ctx, req.projectRoot)
-		var err error
-		if gitPaths, err = proj.gitPaths(ctx); err != nil {
-			return nil, err
-		}
-		return proj.snapshot(ctx)
-	})
+	root := resolveRoot(req.projectRoot)
+	repository, err := gitPaths(ctx, root)
 	if err != nil {
-		return explanation{failure: fmt.Sprintf("설명 전 프로젝트 파일의 상태를 확인하지 못했다: %v", err)}
+		return explanation{failure: fmt.Sprintf("git 폴더의 경로를 구하지 못했다: %v", err)}
 	}
 
 	runDir, err := os.MkdirTemp("", "agy-plugin-cc-")
@@ -119,18 +102,11 @@ func explain(ctx context.Context, req explainRequest, stderr io.Writer) explanat
 	}()
 
 	fmt.Fprintln(stderr, "agy로 설명을 시작한다")
-	res := askForExplanation(ctx, req, runDir, proj.root, gitPaths)
-	after, err := withinSnapshotLimit(ctx, proj.snapshot)
-	if err != nil {
-		res.notice = fmt.Sprintf("설명 뒤 프로젝트 파일의 상태를 확인하지 못해 바뀐 파일이 있는지 알 수 없다: %v", err)
-	} else {
-		res.changes = changesBetween(before, after)
-	}
-	return res
+	return askForExplanation(ctx, req, runDir, root, repository)
 }
 
 // askForExplanation은 모델과 권한을 확인하고 agy에게 설명을 시킨다. 세 번의 agy 실행이 agyLimit 하나를 함께 쓴다.
-func askForExplanation(ctx context.Context, req explainRequest, runDir, root string, gitPaths []string) explanation {
+func askForExplanation(ctx context.Context, req explainRequest, runDir, root string, repository []string) explanation {
 	ctx, cancel := context.WithTimeout(ctx, agyLimit)
 	defer cancel()
 
@@ -159,7 +135,7 @@ func askForExplanation(ctx context.Context, req explainRequest, runDir, root str
 	}
 	modelName := fmt.Sprintf("%s (%s)", cmp.Or(model.Label, model.ID), model.ID)
 
-	settings, err := sandboxSettings(append([]string{root}, gitPaths...))
+	settings, err := sandboxSettings(append([]string{root}, repository...))
 	if err != nil {
 		return explanation{failure: fmt.Sprintf("agy 설정을 만들지 못했다: %v", err), model: modelName}
 	}

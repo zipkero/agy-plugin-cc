@@ -25,3 +25,4 @@ Claude Code에서 `spec.md`·`design.md`·`implement.md`를 agy로 독립 검토
 - 2026-12-26: SPEC 수정, DESIGN 수정(필수 키가 빠진 agy 응답), task-004 시작
 - 2026-12-26: SPEC 수정, DESIGN 수정(git이 프로젝트를 통째로 무시하는 경우), task-004를 `[ ]`로 되돌림
 - 2026-12-26: DESIGN 수정(실제 agy가 낸 지적 4개 반영)
+- 2026-12-31: SPEC 수정, DESIGN 수정(실행 전후의 파일 비교 삭제), task-004·task-005·task-007을 `[ ]`로 되돌림

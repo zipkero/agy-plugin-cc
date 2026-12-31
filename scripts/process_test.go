@@ -21,9 +21,7 @@ const tuningEnv = "AGY_WRAPPER_TEST_TUNING"
 
 // tuning에서 비운 값은 기본값을 쓴다.
 type tuning struct {
-	Agy, Snapshot, Grace time.Duration
-	// HangingFile은 읽기가 돌아오지 않는 파일의 이름이다.
-	HangingFile string
+	Agy, Lookup, Grace time.Duration
 }
 
 func runTunedWrapper(value string) int {
@@ -33,17 +31,11 @@ func runTunedWrapper(value string) int {
 		return 97
 	}
 	for limit, tuned := range map[*time.Duration]time.Duration{
-		&agyLimit: tune.Agy, &snapshotLimit: tune.Snapshot, &terminationGrace: tune.Grace,
+		&agyLimit: tune.Agy, &lookupLimit: tune.Lookup, &terminationGrace: tune.Grace,
 	} {
 		if tuned != 0 {
 			*limit = tuned
 		}
-	}
-	openFile = func(name string) (*os.File, error) {
-		if filepath.Base(name) == tune.HangingFile {
-			select {}
-		}
-		return os.Open(name)
 	}
 	os.Unsetenv(tuningEnv)
 	return run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
@@ -119,8 +111,8 @@ func with(base object, more object) object {
 var hanging = with(passing, object{"hang": true, "stderr": "agy 진행"})
 
 func TestDefaultLimits(t *testing.T) {
-	if agyLimit != 10*time.Minute || snapshotLimit != 2*time.Minute || terminationGrace != 5*time.Second {
-		t.Errorf("기본 제한이 다르다: agy %v, 스냅샷 %v, 종료 대기 %v", agyLimit, snapshotLimit, terminationGrace)
+	if agyLimit != 10*time.Minute || lookupLimit != 2*time.Minute || terminationGrace != 5*time.Second {
+		t.Errorf("기본 제한이 다르다: agy %v, 파일 목록 %v, 종료 대기 %v", agyLimit, lookupLimit, terminationGrace)
 	}
 }
 
@@ -170,15 +162,6 @@ func TestAgyTimeout(t *testing.T) {
 	}
 }
 
-func TestTimeoutReportsChangedFiles(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, changing(hanging, writes("a.txt", "a")))
-	e.tuning = &tuning{Agy: 3 * time.Second}
-	checkOutput(t, e.runChangingProject("design", e.project, "f1"),
-		changedReason+agyTimeoutReasons+"\n바뀐 파일:\n- 추가: a.txt\n")
-	e.checkEnded("agy")
-}
-
 func TestEndsChildrenLeftByAgy(t *testing.T) {
 	for name, tc := range map[string]struct {
 		onTerm string
@@ -197,37 +180,27 @@ func TestEndsChildrenLeftByAgy(t *testing.T) {
 	}
 }
 
-func TestSnapshotTimeout(t *testing.T) {
-	const timeout = "시간 초과: 0.05분 안에 끝나지 않았다\n"
-	const before = "- 검토 전 프로젝트 파일의 상태를 확인하지 못했다: " + timeout
-	const after = "- 검토 뒤 프로젝트 파일의 상태를 확인하지 못해 바뀐 파일이 있는지 알 수 없다: " + timeout
-	hangAt := func(n string) func(e *env) {
-		return func(e *env) { e.useFakeGit("FAKE_GIT_HANG_AT=" + n) }
-	}
+func TestFileListTimeout(t *testing.T) {
+	const reason = "프로젝트의 파일 목록을 만들지 못했다: 시간 초과: "
 	for name, tc := range map[string]struct {
-		setup    func(e *env)
-		response object
-		want     string
-		calls    int
-		ended    []string
+		setup func(e *env)
+		limit time.Duration
+		want  string
 	}{
-		"저장소를 확인하는 git이 멈춤": {hangAt("1"), passing, before, 0, []string{"git-1"}},
-		"첫 스냅샷의 git이 멈춤":    {hangAt("2"), passing, before, 0, []string{"git-2"}},
-		"둘째 스냅샷의 git이 멈춤":   {hangAt("3"), passing, after, 1, []string{"git-3"}},
-		"둘을 합쳐야 제한을 넘김":     {func(e *env) { e.useFakeGit("FAKE_GIT_DELAY=2s") }, passing, before, 0, []string{"git-1", "git-2"}},
-		"첫 스냅샷의 파일 읽기가 멈춤":  {func(e *env) { write(e.t, filepath.Join(e.project, "hang"), "a") }, passing, before, 0, nil},
-		"둘째 스냅샷의 파일 읽기가 멈춤": {func(e *env) {}, with(passing, object{"changes": []object{writes("hang", "a")}}), after, 1, nil},
-		"agy도 실패함":          {hangAt("3"), object{"exit_code": 3}, after + "- agy가 exit code 3로 끝났다\n", 1, []string{"git-3"}},
+		"git이 멈춤": {func(e *env) { e.useFakeGit("FAKE_GIT_HANG=1") }, 3 * time.Second, reason + "0.05분 안에 끝나지 않았다\n"},
+		"폴더 훑기":   {func(e *env) {}, time.Nanosecond, reason},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t, encode(tc.response))
+			e := newEnv(t, passResponse)
 			tc.setup(e)
-			e.tuning = &tuning{Snapshot: 3 * time.Second, Grace: time.Second, HangingFile: "hang"}
-			checkOutput(t, e.runChangingProject("design", e.project, "f1"), "VERDICT: BLOCKED\n\n이유:\n"+tc.want)
-			e.checkEnded(tc.ended...)
-			if n := len(e.calls()); n != tc.calls {
-				t.Errorf("agy를 %d번 실행했다, %d번이어야 한다", n, tc.calls)
+			e.tuning = &tuning{Lookup: tc.limit, Grace: time.Second}
+			checkBlocked(t, e.run("design", e.project, "f1"), tc.want)
+			if n := len(e.calls()); n != 0 {
+				t.Errorf("agy를 %d번 실행했다", n)
+			}
+			if tc.limit > time.Second {
+				e.checkEnded("git")
 			}
 		})
 	}
@@ -248,9 +221,6 @@ func TestInterrupt(t *testing.T) {
 		t.Skip("Windows에는 다른 프로세스에 SIGTERM, SIGINT, SIGHUP을 보내는 기능이 없다. 중단은 TestInterruptByCtrlBreak이 본다")
 	}
 	quickKill := &tuning{Grace: time.Second}
-	hangAt := func(n string) func(e *env) {
-		return func(e *env) { e.useFakeGit("FAKE_GIT_HANG_AT=" + n) }
-	}
 	for name, tc := range map[string]struct {
 		signal   syscall.Signal
 		setup    func(e *env)
@@ -260,14 +230,13 @@ func TestInterrupt(t *testing.T) {
 		ready string
 		ended []string
 	}{
-		"SIGTERM":            {syscall.SIGTERM, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
-		"SIGINT":             {syscall.SIGINT, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
-		"SIGHUP":             {syscall.SIGHUP, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
-		"SIGTERM을 무시하는 agy":  {syscall.SIGTERM, nil, with(hanging, object{"on_term": "ignore", "child": "ignore"}), quickKill, "agy", []string{"agy", "child"}},
-		"신호를 받고 PASS로 끝남":    {syscall.SIGTERM, nil, with(hanging, object{"on_term": "exit"}), nil, "agy", []string{"agy"}},
-		"agy가 끝난 뒤 자식을 정리함":  {syscall.SIGTERM, nil, with(passing, object{"child": "ignore"}), quickKill, "agy", []string{"agy", "child"}},
-		"첫 스냅샷":              {syscall.SIGTERM, hangAt("2"), passing, quickKill, "git-2", []string{"git-2"}},
-		"PASS가 나온 뒤의 둘째 스냅샷": {syscall.SIGTERM, hangAt("3"), passing, quickKill, "git-3", []string{"agy", "git-3"}},
+		"SIGTERM":           {syscall.SIGTERM, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
+		"SIGINT":            {syscall.SIGINT, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
+		"SIGHUP":            {syscall.SIGHUP, nil, with(hanging, object{"child": ""}), nil, "agy", []string{"agy", "child"}},
+		"SIGTERM을 무시하는 agy": {syscall.SIGTERM, nil, with(hanging, object{"on_term": "ignore", "child": "ignore"}), quickKill, "agy", []string{"agy", "child"}},
+		"신호를 받고 PASS로 끝남":   {syscall.SIGTERM, nil, with(hanging, object{"on_term": "exit"}), nil, "agy", []string{"agy"}},
+		"agy가 끝난 뒤 자식을 정리함": {syscall.SIGTERM, nil, with(passing, object{"child": "ignore"}), quickKill, "agy", []string{"agy", "child"}},
+		"파일 목록을 만드는 git":    {syscall.SIGTERM, func(e *env) { e.useFakeGit("FAKE_GIT_HANG=1") }, passing, quickKill, "git", []string{"git"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -292,7 +261,7 @@ func TestShortLivedCommands(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("FAKE_GIT_DIR", dir)
 	for i := range 100 {
-		if err := os.RemoveAll(filepath.Join(dir, "git-1.pid")); err != nil {
+		if err := os.RemoveAll(filepath.Join(dir, "git.pid")); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(filepath.Join(fakeGitDir, "git"+exeSuffix()))

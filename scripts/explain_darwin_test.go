@@ -339,24 +339,10 @@ func TestExplainFailsWithoutExplanation(t *testing.T) {
 	})
 }
 
-func TestExplainReportsChangedFiles(t *testing.T) {
-	change := writes("features/f1/spec.md", "바뀜")
-	t.Run("설명을 받음", func(t *testing.T) {
-		e := newExplainEnv(t, changing(explaining("설명"), change, writes("z.txt", "")))
-		checkOutput(t, e.runChangingProject("explain", e.project, "--input"),
-			"EXPLAIN: OK\n\n"+explainDefaultLine+"바뀐 파일:\n- 추가: z.txt\n- 변경: features/f1/spec.md\n설명:\n설명")
-	})
-	t.Run("설명을 받지 못함", func(t *testing.T) {
-		e := newExplainEnv(t, changing(object{"exit_code": 3}, change))
-		checkOutput(t, e.runChangingProject("explain", e.project, "--input"),
-			"EXPLAIN: FAILED\n\n이유:\n- agy가 exit code 3로 끝났다\n"+explainDefaultLine+"바뀐 파일:\n- 변경: features/f1/spec.md\n")
-	})
-	t.Run("둘째 스냅샷이 실패함", func(t *testing.T) {
-		e := newExplainEnv(t, changing(explaining("설명"), writes("hang", "a")))
-		e.tuning = &tuning{Snapshot: 3 * time.Second, HangingFile: "hang"}
-		checkOutput(t, e.runChangingProject("explain", e.project, "--input"), "EXPLAIN: OK\n\n"+explainDefaultLine+
-			"알림:\n- 설명 뒤 프로젝트 파일의 상태를 확인하지 못해 바뀐 파일이 있는지 알 수 없다: 시간 초과: 0.05분 안에 끝나지 않았다\n설명:\n설명")
-	})
+func TestExplainKeepsExplanationWhenProjectChanges(t *testing.T) {
+	e := newExplainEnv(t, changing(explaining("설명"), map[string]string{"new.txt": "new", "features/f1/spec.md": "바뀜"}))
+	checkOutput(t, e.runChangingProject("explain", e.project, "--input"), "EXPLAIN: OK\n\n"+explainDefaultLine+"설명:\n설명")
+	e.checkProjectChanged("features/f1/spec.md")
 }
 
 func TestExplainStopsBeforeAgy(t *testing.T) {
@@ -364,10 +350,10 @@ func TestExplainStopsBeforeAgy(t *testing.T) {
 		setup func(e *env)
 		want  string
 	}{
-		"첫 스냅샷이 실패함": {func(e *env) {
-			write(e.t, filepath.Join(e.project, "hang"), "a")
-			e.tuning = &tuning{Snapshot: time.Second, HangingFile: "hang"}
-		}, "설명 전 프로젝트 파일의 상태를 확인하지 못했다: 시간 초과"},
+		"git이 멈춤": {func(e *env) {
+			e.useFakeGit("FAKE_GIT_HANG=1")
+			e.tuning = &tuning{Lookup: time.Second, Grace: time.Second}
+		}, "git 폴더의 경로를 구하지 못했다: 시간 초과"},
 		"git 저장소를 읽지 못함": {func(e *env) {
 			write(e.t, filepath.Join(e.project, ".git"), "gitdir: nowhere\n")
 			git, err := exec.LookPath("git")
@@ -375,7 +361,7 @@ func TestExplainStopsBeforeAgy(t *testing.T) {
 				e.t.Fatal(err)
 			}
 			e.path = fakeAgyDir + string(os.PathListSeparator) + filepath.Dir(git)
-		}, "설명 전 프로젝트 파일의 상태를 확인하지 못했다: git rev-parse가 실패했다"},
+		}, "git 폴더의 경로를 구하지 못했다: git rev-parse가 실패했다"},
 		"실행 폴더를 만들지 못함": {func(e *env) {
 			e.extraEnv = []string{"TMPDIR=" + filepath.Join(e.temp, "nope")}
 		}, "임시 실행 폴더를 만들지 못했다"},

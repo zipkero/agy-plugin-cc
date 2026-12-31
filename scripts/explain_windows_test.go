@@ -14,7 +14,7 @@ func TestExplainDoesNotRunOnWindows(t *testing.T) {
 	if n := len(e.calls()) + len(e.commands()); n != 0 {
 		t.Errorf("agy를 %d번 실행했다", n)
 	}
-	if e.pid("git-1") != 0 {
+	if e.pid("git") != 0 {
 		t.Error("git을 실행했다")
 	}
 }

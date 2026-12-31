@@ -32,8 +32,8 @@ type fakeResponse struct {
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
 	ExitCode int    `json:"exit_code"`
-	// Changes는 응답을 내기 전에 프로젝트의 파일을 바꾸는 순서다.
-	Changes []change `json:"changes"`
+	// Writes는 응답을 내기 전에 쓸 파일의 내용이다. 경로는 --add-dir이나 agent 정의로 받은 프로젝트 기준이다.
+	Writes map[string]string `json:"writes"`
 	// Child는 agy가 끝나도 stdout과 stderr를 연 채 남는 자식을 띄운다. 값은 자식의 on_term이다.
 	Child *string `json:"child"`
 	// Hang이면 응답을 낸 뒤 끝나지 않는다.
@@ -46,17 +46,6 @@ type fakeResponse struct {
 const hangTime = time.Minute
 
 const childEnv = "FAKE_AGY_CHILD"
-
-// change는 --add-dir이나 agent 정의로 받은 프로젝트 기준 경로 하나를 바꾼다.
-type change struct {
-	Path string `json:"path"`
-	// Op는 write, remove, link 중 하나다. remove는 폴더도 통째로 지운다.
-	Op      string `json:"op"`
-	Content string `json:"content"`
-	Target  string `json:"target"`
-	// KeepModTime이면 write가 원래 수정 시각을 되돌려 놓는다.
-	KeepModTime bool `json:"keep_mod_time"`
-}
 
 type callRecord struct {
 	Args            []string `json:"args"`
@@ -167,8 +156,8 @@ func commandResponse(dir, command string) (fakeResponse, error) {
 }
 
 func emit(dir string, resp fakeResponse, project string) (int, error) {
-	for _, c := range resp.Changes {
-		if err := c.apply(project); err != nil {
+	for name, content := range resp.Writes {
+		if err := os.WriteFile(filepath.Join(project, filepath.FromSlash(name)), []byte(content), 0o644); err != nil {
 			return 0, err
 		}
 	}
@@ -288,48 +277,6 @@ func argument(name string) string {
 		return os.Args[i+1]
 	}
 	return ""
-}
-
-func (c change) apply(root string) error {
-	path := filepath.Join(root, filepath.FromSlash(c.Path))
-	switch c.Op {
-	case "write":
-		return c.write(path)
-	case "remove":
-		return os.RemoveAll(path)
-	case "link":
-		if err := os.RemoveAll(path); err != nil {
-			return err
-		}
-		return os.Symlink(c.Target, path)
-	}
-	return fmt.Errorf("모르는 op다: %q", c.Op)
-}
-
-func (c change) write(path string) error {
-	before, err := os.Stat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(path, []byte(c.Content), 0o644)
-	}
-	if err != nil {
-		return err
-	}
-	// 읽거나 쓸 수 없는 파일도 고칠 수 있게 권한을 잠시 푼다.
-	if err := os.Chmod(path, 0o600); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, []byte(c.Content), 0o600); err != nil {
-		return err
-	}
-	if c.KeepModTime {
-		if err := os.Chtimes(path, time.Time{}, before.ModTime()); err != nil {
-			return err
-		}
-	}
-	return os.Chmod(path, before.Mode().Perm())
 }
 
 func read(path string) (string, error) {

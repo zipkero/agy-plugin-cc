@@ -112,10 +112,6 @@ func TestReviewBlocks(t *testing.T) {
 		e := newReviewEnv(t, `{"stdout": "좋다"}`)
 		checkBlocked(t, e.run("review", e.project, "--input"), "JSON이 아니다")
 	})
-	t.Run("바뀐 파일", func(t *testing.T) {
-		e := newReviewEnv(t, changing(passing, writes("notify.go", "package changed\n")))
-		checkOutput(t, e.runChangingProject("review", e.project, "--input"), changedOutput("변경: notify.go"))
-	})
 	t.Run("없는 프로젝트", func(t *testing.T) {
 		e := newReviewEnv(t, passResponse)
 		checkBlocked(t, e.run("review", filepath.Join(e.project, "nope"), "--input"), "검토할 프로젝트 폴더가 없다")
